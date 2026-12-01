@@ -200,7 +200,7 @@ platypus-server/
 │   └── settings.py         # mode (simple/full) + target (home/vps) settings
 ├── dashboard/              # Flask web dashboard
 ├── recipe/                 # Module system (mount/dismount engine)
-│   └── modules/            # The seven module templates (shipped in the package)
+│   └── modules/            # Built-in module templates (shipped in the package)
 ├── zero2server/            # docker-compose + Caddyfile generator
 ├── roles/                  # Ansible roles only: common, security, platypus
 │   └── common/molecule/    # Ansible role tests
@@ -419,6 +419,7 @@ module is defined by two files under `recipe/modules/<name>/`:
 | `jellyfin` | jellyfin/jellyfin | main | Media server (movies, TV, music) |
 | `assetto-corsa` | germanrcuriel/assetto-corsa-server | main | Assetto Corsa dedicated racing server |
 | `monitoring` | prom/prometheus + grafana/grafana-oss | companion | Prometheus + Grafana observability stack scraping `/metrics` |
+| `ptyp` | ghcr.io/aebayav/ptyp:latest + postgres:16-alpine | main | Multi-sector energy infrastructure project & progress-payment platform (ENH, EDAŞ, GES, RES, TM) |
 
 `weight` is a recommendation label only: `companion` modules are light
 and port-conflict-free — good always-on candidates next to a heavier
@@ -442,6 +443,23 @@ platypus reconfigure syncthing
 # Show mounted set, dormant modules and transition history
 platypus status
 ```
+
+### Multi-instance mounts (`--as` / `<module>@<instance>`)
+
+To run multiple isolated instances of the same module on a single server (for example, separate ENH and GES/RES deployments or per-customer stacks), pass `--as <name>` (or `<module>@<name>` directly):
+
+```bash
+# Mount two isolated PTYP instances on different ports & domains
+platypus mount ptyp --as enh     # -> ptyp@enh (containers: platypus-ptyp-enh*)
+platypus mount ptyp --as gesres  # -> ptyp@gesres (containers: platypus-ptyp-gesres*)
+
+# Manage each instance independently
+platypus reconfigure ptyp@gesres
+platypus dismount ptyp@enh
+platypus backup                  # runs pre_backup hooks per instance
+```
+
+Each instance gets its own runtime directory (`/opt/platypus/roles/<module>@<instance>`), Docker Compose project (`-p <module>-<instance>`), `{instance}` placeholder for unique container names/hooks, independent port claims, and its own Caddy route section.
 
 `platypus switch <module>` still works as a **deprecated alias of
 mount** — it is additive, not replacing.
