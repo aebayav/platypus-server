@@ -9,7 +9,7 @@
 
 - name: Install base packages
   ansible.builtin.package:
-    name: "{{ common_packages }}"
+    name: "{{ common_packages | difference(['curl']) if ansible_os_family == 'RedHat' else common_packages }}"
     state: present
   become: true
 

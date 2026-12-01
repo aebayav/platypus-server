@@ -5,7 +5,7 @@
   gather_facts: true
   vars:
     common_packages:
-      - curl
-      - vim
+      - git
+      - tar
   roles:
     - role: common

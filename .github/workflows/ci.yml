@@ -69,11 +69,16 @@ jobs:
         run: pytest -q
 
   molecule:
-    name: Molecule role test (${{ matrix.role }})
+    name: Molecule (${{ matrix.role }} on ${{ matrix.distro.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        distro:
+          - name: debian12
+            image: geerlingguy/docker-debian12-ansible:latest
+          - name: fedora40
+            image: geerlingguy/docker-fedora40-ansible:latest
         role: ["common", "security", "platypus"]
     steps:
       - uses: actions/checkout@v4
@@ -89,6 +94,7 @@ jobs:
         working-directory: roles/${{ matrix.role }}
         env:
           ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/collections
+          MOLECULE_DISTRO_IMAGE: ${{ matrix.distro.image }}
         run: molecule test
 
   security_scan:
@@ -137,7 +143,8 @@ jobs:
           from recipe.model import builtin_roles
           roles = set(builtin_roles())
           expected = {"minecraft-server", "storage-nextcloud", "storage-samba",
-                      "pihole", "syncthing", "jellyfin", "assetto-corsa", "monitoring"}
+                      "pihole", "syncthing", "jellyfin", "assetto-corsa",
+                      "monitoring", "ptyp"}
           assert expected <= roles, f"wheel is missing role data: {expected - roles}"
           print("packaged roles OK:", sorted(roles))
           EOF

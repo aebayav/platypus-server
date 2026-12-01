@@ -1,8 +1,11 @@
 """Pre-flight checks for platypus-server (the `platypus doctor` command).
 
-Stdlib-only, so it can run before anything is installed:
+Stdlib-only, so it can run before anything is installed (verify SHA256SUMS first):
 
-    curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/doctor.py | python3 -
+    VER=v0.3.0
+    curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/doctor.py"
+    curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/SHA256SUMS"
+    sha256sum --ignore-missing -c SHA256SUMS && python3 doctor.py
 
 Installed entry points:
 

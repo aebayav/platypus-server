@@ -20,5 +20,5 @@ write_files:
 runcmd:
   - curl -fsSL https://get.docker.com | sh
   - usermod -aG docker ${admin_user} || true
-  - curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | env PLATYPUS_ENV=${platypus_env} PLATYPUS_TARGET=${platypus_target} bash
+  - bash -c 'cd /tmp && curl -fsSLO https://github.com/aebayav/platypus-server/releases/download/v0.3.0/bootstrap.sh && curl -fsSLO https://github.com/aebayav/platypus-server/releases/download/v0.3.0/SHA256SUMS && sha256sum --ignore-missing -c SHA256SUMS && env PLATYPUS_REF=v0.3.0 PLATYPUS_ENV=${platypus_env} PLATYPUS_TARGET=${platypus_target} bash bootstrap.sh'
   - bash -c 'export PATH="/usr/local/bin:$PATH"; if [ -s /etc/platypus/server.yml ]; then platypus apply -f /etc/platypus/server.yml; fi'

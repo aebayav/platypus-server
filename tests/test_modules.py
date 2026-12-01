@@ -72,7 +72,7 @@ def test_multi_instance_ref_and_ptyp_compose_isolation():
     base_answers = {
         "domain": "enh.example.com",
         "http_port": 3000,
-        "image": "ptyp:latest",
+        "image": "ghcr.io/aebayav/ptyp:0.1.0",
         "admin_user": "admin",
         "admin_password": "secret",
         "db_name": "ptyp_enh",

@@ -10,22 +10,25 @@ a docker-compose generator, and an Ansible configuration layer.
 pipx install platypus-server
 platypus doctor                      # pre-flight checks
 platypus setup                       # interactive server setup (TUI)
-platypus dashboard                   # web dashboard on http://localhost:5050
+platypus dashboard --generate-password  # web dashboard on http://127.0.0.1:5050
 ```
 
 `platypus setup` runs **unprivileged**: it escalates each privileged step
 with `sudo -n`, so do not run it under `sudo` — that would drop your home
 directory and your saved settings (`~/.config/platypus`).
 
-Prefer one command for a full server? The bootstrap installs the same package
-via pipx, runs the doctor, then applies the Ansible layer:
+Prefer an automated full-server bootstrap? Download a pinned release tag,
+verify its `SHA256SUMS` digest, and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo bash
+VER=v0.3.0
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/bootstrap.sh"
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS
+sudo env PLATYPUS_REF="$VER" bash bootstrap.sh
 ```
 
-See [One-line server bootstrap](#one-line-server-bootstrap) for targets and
-options.
+See [Server bootstrap](#server-bootstrap) for targets and options.
 
 ## Components
 
@@ -56,41 +59,45 @@ as aliases with their previous argument surfaces.
 - pipx (for the recommended install) or pip
 - Docker (optional: dashboard container controls, Molecule role tests)
 
-## One-line server bootstrap
+## Server bootstrap
 
-On the server itself, run a single command — it installs the system
-packages (including pipx), installs the published `platypus-server` package
-into shared paths (`/opt/platypus/pipx` with the `platypus` command in
-`/usr/local/bin`), runs the pre-flight checks, clones the repository to
-`/opt/platypus-server`, creates a virtual environment with Ansible, and
-runs the playbook locally (`ansible_connection: local`):
+On the server itself, fetch `bootstrap.sh` and `SHA256SUMS` from a pinned
+GitHub Release tag (avoiding unpinned `curl .../main/... | sudo bash`),
+verify the SHA-256 checksum, and run it — it installs system packages
+(including pipx), installs `platypus-server` into `/opt/platypus/pipx`
+(`/usr/local/bin/platypus`), runs `platypus doctor`, checks out the pinned
+`PLATYPUS_REF` at `/opt/platypus-server`, and runs the Ansible playbook locally
+(`ansible_connection: local`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo bash
+VER=v0.3.0
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/bootstrap.sh"
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS
+sudo env PLATYPUS_REF="$VER" bash bootstrap.sh
 ```
 
-Supported distros: Debian/Ubuntu, Fedora/RHEL, Alpine, Arch and openSUSE.
-Note that the Ansible security layer currently applies to Debian-family
-systems only — see the [support matrix](#support-matrix).
+See the [support matrix](#support-matrix) for `CI-tested` vs `Best-effort`
+Linux distributions.
 
 The installation steps adapt to the kind of server with `PLATYPUS_TARGET`:
 
 ```bash
 # Home server behind NAT (default): Tailscale firewall rule, no fail2ban
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo bash
+sudo env PLATYPUS_REF="$VER" bash bootstrap.sh
 
 # Public VPS: fail2ban for SSH, HTTP/HTTPS opened for the reverse proxy
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo env PLATYPUS_TARGET=vps bash
+sudo env PLATYPUS_REF="$VER" PLATYPUS_TARGET=vps bash bootstrap.sh
 ```
 
 Options:
 
 ```bash
 # Development environment instead of production
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo env PLATYPUS_ENV=dev bash
+sudo env PLATYPUS_REF="$VER" PLATYPUS_ENV=dev bash bootstrap.sh
 
 # Dry run (extra arguments after `--` go to ansible-playbook)
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo bash -s -- --check
+sudo env PLATYPUS_REF="$VER" bash bootstrap.sh -- --check
 ```
 
 Re-running is safe: the script re-installs/upgrades the same package
@@ -108,8 +115,11 @@ the ports the stack needs (80, 443, 5050, 8080) are free:
 # once the package is installed
 platypus doctor
 
-# standalone — no installation needed
-curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/doctor.py | python3 -
+# standalone — pinned release with SHA-256 verification (no installation needed)
+VER=v0.3.0
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/doctor.py"
+curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/SHA256SUMS"
+sha256sum --ignore-missing -c SHA256SUMS && python3 doctor.py
 ```
 
 The bootstrap above runs the same checks automatically, so a missing sudo
@@ -136,7 +146,7 @@ pipx install platypus-server
 pip install --user platypus-server
 ```
 
-All runtime dependencies (Textual, PyYAML, Flask, psutil) are included.
+All runtime dependencies (Textual, PyYAML, Flask, Waitress, psutil) are included.
 
 For development:
 
@@ -155,11 +165,11 @@ pytest -q
 
 ## Support matrix
 
-| Distro family | Toolkit (`platypus` commands) | Ansible layer |
-|---|---|---|
-| Debian/Ubuntu | Supported | Supported (UFW + SSH hardening + fail2ban) |
-| Fedora/RHEL | Supported | Supported (firewalld + SSH hardening + fail2ban) |
-| Arch, openSUSE, Alpine | Supported | Supported (UFW + SSH hardening + fail2ban) |
+| Distro family | Verification tier | Toolkit (`platypus` commands) | Ansible layer |
+|---|---|---|---|
+| Debian / Ubuntu | **CI-tested** (pytest + Molecule on Debian 12) | Supported | Supported (`ufw` + SSH hardening + `fail2ban`) |
+| Fedora / RHEL | **CI-tested** (Molecule on Fedora 40) | Supported (TUI Caddy repo task targets `apt`) | Supported (`firewalld` + SSH hardening + `fail2ban`) |
+| Arch, openSUSE, Alpine | **Best-effort** (untested in CI) | Package-manager & firewall branches included | `ufw` / `firewalld` + SSH hardening branches included |
 
 ## Profiles and settings
 
@@ -202,8 +212,7 @@ platypus-server/
 ├── recipe/                 # Module system (mount/dismount engine)
 │   └── modules/            # Built-in module templates (shipped in the package)
 ├── zero2server/            # docker-compose + Caddyfile generator
-├── roles/                  # Ansible roles only: common, security, platypus
-│   └── common/molecule/    # Ansible role tests
+├── roles/                  # Ansible roles: common, security, platypus (each with molecule/)
 ├── playbooks/
 │   └── site.yml            # Main playbook
 ├── inventory/
@@ -240,7 +249,8 @@ needed. The one-line bootstrap above is the quickest way to set a server up;
 the commands below are the manual equivalent for development.
 
 The playbook applies `common`, `security` and `platypus`. The `security`
-role hardens SSH and configures UFW for every target, then diverges:
+role hardens SSH and configures the host firewall (`ufw` on Debian/Arch/Alpine,
+`firewalld` on RHEL/Fedora/openSUSE) for every target, then diverges:
 fail2ban and open HTTP/HTTPS ports on a VPS (`-e platypus_target=vps`),
 a Tailscale firewall rule on a home server (the default).
 
@@ -347,9 +357,12 @@ Run it as your normal user — the TUI escalates privileged steps itself via
 
 ## Web Dashboard (`platypus dashboard`)
 
-A web dashboard (Flask + psutil) for the local server, behind a simple login
-(default `admin` / `platypus`; override with the `DASHBOARD_USER` and
-`DASHBOARD_PASSWORD` environment variables):
+A web dashboard (Flask + Waitress + psutil) for the local server. Because the
+dashboard controls Docker containers and systemd units, **there is no default
+password**: startup refuses unless `DASHBOARD_PASSWORD_HASH` (recommended) or
+`DASHBOARD_PASSWORD` is set, or `--generate-password` is passed to create a
+one-time random password. By default it binds to `127.0.0.1:5050` — expose it
+remotely through Caddy (HTTPS) or Tailscale rather than raw HTTP on `0.0.0.0`:
 
 - **Services** — Portainer, Uptime Kuma, and your own projects (up/down status)
 - **System** — CPU, memory, disk usage, temperatures and metric history
@@ -376,12 +389,15 @@ SERVICES = [
 ### Run
 
 ```bash
+# Generate a password hash and start on loopback (127.0.0.1:5050 by default)
+export DASHBOARD_PASSWORD_HASH="$(platypus dashboard --hash-password 'change-me-strong')"
 platypus dashboard
-# or with explicit binding (defaults come from DASHBOARD_HOST / DASHBOARD_PORT)
-platypus dashboard --host 0.0.0.0 --port 5050
+
+# Or generate a one-time random password printed to stderr
+platypus dashboard --generate-password
 ```
 
-Then open http://localhost:5050.
+Then open http://127.0.0.1:5050 (or forward over SSH: `ssh -L 5050:127.0.0.1:5050 user@server`).
 
 ### Run as a systemd service (auto-start on boot)
 
@@ -389,8 +405,10 @@ Then open http://localhost:5050.
 sudo ./scripts/install-dashboard-service.sh
 ```
 
-This creates a `platypus-dashboard.service` that starts the dashboard
-automatically on boot and restarts it if it crashes:
+On first install, this creates `/etc/platypus/dashboard.env` (`0640`) with a
+random `DASHBOARD_SECRET_KEY` and a hashed random initial password (printed once
+to stdout), and registers a sandboxed `platypus-dashboard.service` bound to
+`127.0.0.1:5050`:
 
 ```bash
 systemctl status platypus-dashboard
@@ -419,7 +437,7 @@ module is defined by two files under `recipe/modules/<name>/`:
 | `jellyfin` | jellyfin/jellyfin | main | Media server (movies, TV, music) |
 | `assetto-corsa` | germanrcuriel/assetto-corsa-server | main | Assetto Corsa dedicated racing server |
 | `monitoring` | prom/prometheus + grafana/grafana-oss | companion | Prometheus + Grafana observability stack scraping `/metrics` |
-| `ptyp` | ghcr.io/aebayav/ptyp:latest + postgres:16-alpine | main | Multi-sector energy infrastructure project & progress-payment platform (ENH, EDAŞ, GES, RES, TM) |
+| `ptyp` | ghcr.io/aebayav/ptyp:0.1.0 + postgres:16-alpine | main | Multi-sector energy infrastructure project & progress-payment platform (ENH, EDAŞ, GES, RES, TM) |
 
 `weight` is a recommendation label only: `companion` modules are light
 and port-conflict-free — good always-on candidates next to a heavier
@@ -564,11 +582,14 @@ sudo ./scripts/backup.sh
 A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push to
 main and every pull request:
 
-- `lint` — `ansible-playbook --syntax-check`, `ansible-lint`, `yamllint`,
-  and a `bash -n` syntax check of the shell scripts
+- `lint` — `ruff check .`, `platypus module lint`, `ansible-playbook --syntax-check`,
+  `ansible-lint`, `yamllint`, `bash -n`, and `shellcheck`
 - `test` — the pytest suite on Python 3.10, 3.11, 3.12 and 3.13
+- `molecule` — executes Molecule role scenarios (`common`, `security`, `platypus`)
+  on both **Debian 12** and **Fedora 40** containers
+- `security_scan` — Trivy vulnerability, secret, and IaC misconfiguration scan
 - `package` — builds the wheel, installs it into a clean venv, imports every
-  tool and verifies the seven role templates ship inside the package
+  tool and verifies all nine built-in module templates ship inside the package
 
 To run the same checks locally:
 
@@ -576,25 +597,27 @@ To run the same checks locally:
 pip install -e ".[dev]"
 pip install -r requirements.txt
 pytest -q
+platypus module lint
 ansible-galaxy collection install -r requirements.yml -p collections
 ansible-playbook --syntax-check playbooks/site.yml -i inventory/dev
 ansible-lint
 yamllint .
 ```
 
-Molecule role tests require Docker and are run on demand (e.g. on a Linux VM):
+To run a Molecule scenario locally (requires Docker):
 
 ```bash
-cd roles/common
-molecule test
+cd roles/security
+MOLECULE_DISTRO_IMAGE=geerlingguy/docker-fedora40-ansible:latest molecule test
 ```
 
 ## Releases (maintainers)
 
 Pushing a tag (`v*`) triggers `.github/workflows/release.yml`: it builds the
-sdist and wheel and publishes them to PyPI via
-[trusted publishing](https://docs.pypi.org/trusted-publishers/). Until the
-trusted publisher is configured for this repository, build and upload
+sdist and wheel, generates `SHA256SUMS` covering `bootstrap.sh`, `doctor.py`,
+and `dist/*`, attaches them to the GitHub Release, and publishes the package to
+PyPI via [trusted publishing](https://docs.pypi.org/trusted-publishers/). Until
+the trusted publisher is configured for this repository, build and upload
 manually:
 
 ```bash
@@ -607,4 +630,4 @@ twine upload dist/*
 - Ansible runs on the server itself via `ansible_connection: local` — there is no SSH or remote inventory to configure.
 - Pick environment variables with `-i inventory/dev` (development) or `-i inventory/prod` (production).
 - Collections are installed into `./collections` and are not committed to git (see `.gitignore`).
-- `roles/` holds the three Ansible roles (`common`, `security`, `platypus`); the seven module templates ship inside the Python package at `recipe/modules/`.
+- `roles/` holds the three Ansible roles (`common`, `security`, `platypus`); the nine built-in module templates ship inside the Python package at `recipe/modules/`.

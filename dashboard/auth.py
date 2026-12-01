@@ -1,4 +1,9 @@
-"""Session-based authentication, password hashing, CSRF, and rate limiting."""
+"""Session-based authentication, password hashing, CSRF, and rate limiting.
+
+No default password exists: credentials must be explicitly configured via
+``DASHBOARD_PASSWORD_HASH`` or ``DASHBOARD_PASSWORD``, or generated as a
+one-time runtime secret with ``platypus dashboard --generate-password``.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +15,7 @@ import threading
 import time
 
 from flask import jsonify, redirect, request, session, url_for
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 RATE_LIMIT_MAX_ATTEMPTS = 5
 RATE_LIMIT_WINDOW_SECONDS = 60.0
@@ -18,6 +23,7 @@ _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _rate_lock = threading.Lock()
 _failed_attempts: dict[str, list[float]] = {}
+_GENERATED_RUNTIME_HASH: str | None = None
 
 
 def get_secret_key() -> str:
@@ -28,17 +34,29 @@ def get_secret_key() -> str:
     return secrets.token_hex(32)
 
 
-def using_default_credentials() -> bool:
-    """Return True when neither custom user/password nor password hash is configured."""
+def has_configured_credentials() -> bool:
+    """Return True when a password or password hash has been configured."""
     if os.environ.get("DASHBOARD_PASSWORD_HASH", "").strip():
-        return False
-    user = os.environ.get("DASHBOARD_USER", "admin")
-    pw = os.environ.get("DASHBOARD_PASSWORD", "platypus")
-    return user == "admin" and pw == "platypus"
+        return True
+    if os.environ.get("DASHBOARD_PASSWORD", ""):
+        return True
+    return bool(_GENERATED_RUNTIME_HASH)
 
 
-# Backward-compatible module constant evaluated at import time
-USING_DEFAULT_CREDENTIALS = using_default_credentials()
+def provision_runtime_password() -> str:
+    """Generate a random one-time password, store its hash in memory, and return plaintext."""
+    global _GENERATED_RUNTIME_HASH
+    raw_password = secrets.token_urlsafe(18)
+    _GENERATED_RUNTIME_HASH = generate_password_hash(raw_password)
+    return raw_password
+
+
+def using_default_credentials() -> bool:
+    """Always False — hardcoded default credentials have been removed."""
+    return False
+
+
+USING_DEFAULT_CREDENTIALS = False
 
 
 def reset_rate_limiter() -> None:
@@ -87,9 +105,13 @@ def ensure_csrf_token() -> str:
 
 
 def check_credentials(username: str, password: str) -> bool:
-    """Constant-time username comparison + Werkzeug hash or constant-time password check."""
+    """Constant-time username comparison + Werkzeug hash or constant-time password check.
+
+    Fails closed (returns False) when no password or hash is configured.
+    """
     expected_user = os.environ.get("DASHBOARD_USER", "admin")
-    pw_hash = os.environ.get("DASHBOARD_PASSWORD_HASH", "").strip()
+    pw_hash = os.environ.get("DASHBOARD_PASSWORD_HASH", "").strip() or _GENERATED_RUNTIME_HASH
+    expected_pw = os.environ.get("DASHBOARD_PASSWORD", "")
 
     user_ok = hmac.compare_digest(
         username.encode("utf-8"),
@@ -97,12 +119,13 @@ def check_credentials(username: str, password: str) -> bool:
     )
     if pw_hash:
         pw_ok = check_password_hash(pw_hash, password)
-    else:
-        expected_pw = os.environ.get("DASHBOARD_PASSWORD", "platypus")
+    elif expected_pw:
         pw_ok = hmac.compare_digest(
             password.encode("utf-8"),
             expected_pw.encode("utf-8"),
         )
+    else:
+        pw_ok = False
     return bool(user_ok and pw_ok)
 
 

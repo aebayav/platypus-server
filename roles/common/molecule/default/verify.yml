@@ -4,13 +4,13 @@
   hosts: all
   gather_facts: true
   tasks:
-    - name: Verify the curl package is installed
+    - name: Gather installed package facts
       ansible.builtin.package_facts:
         manager: auto
 
-    - name: Check the curl package
+    - name: Check the git package
       ansible.builtin.assert:
         that:
-          - "'curl' in ansible_facts.packages"
-        success_msg: "curl package is installed."
-        fail_msg: "curl package is not installed."
+          - "'git' in ansible_facts.packages"
+        success_msg: "git package is installed."
+        fail_msg: "git package is not installed."

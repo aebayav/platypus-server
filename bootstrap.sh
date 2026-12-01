@@ -6,20 +6,25 @@
 # clones this repository and applies the Ansible playbook locally
 # (ansible_connection: local).
 #
-# Usage:
+# Usage (tag-pinned with SHA-256 verification — recommended):
 #
-#   curl -fsSL https://raw.githubusercontent.com/aebayav/platypus-server/main/bootstrap.sh | sudo bash
+#   VER=v0.3.0
+#   curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/bootstrap.sh"
+#   curl -fsSLO "https://github.com/aebayav/platypus-server/releases/download/${VER}/SHA256SUMS"
+#   sha256sum --ignore-missing -c SHA256SUMS
+#   sudo env PLATYPUS_REF="$VER" bash bootstrap.sh
 #
 # Environment variables:
 #   PLATYPUS_ENV=dev|prod        Ansible environment to run (default: prod)
 #   PLATYPUS_TARGET=home|vps     Server type: home server behind NAT or public
 #                                VPS. Changes which installation steps run
 #                                (default: home).
+#   PLATYPUS_REF=tag|commit      Git tag or commit SHA to check out (optional)
 #   PLATYPUS_REPO_DIR=/path      Where to clone the repository (default: /opt/platypus-server)
-#   PLATYPUS_PACKAGE=name         PyPI distribution to install (default: platypus-server)
+#   PLATYPUS_PACKAGE=name        PyPI distribution to install (default: platypus-server)
 #
 # Extra arguments after `--` are passed through to ansible-playbook:
-#   curl -fsSL .../bootstrap.sh | sudo bash -s -- --check
+#   sudo env PLATYPUS_REF="$VER" bash bootstrap.sh -- --check
 
 set -euo pipefail
 
@@ -27,6 +32,7 @@ REPO_URL="https://github.com/aebayav/platypus-server.git"
 ENV_NAME="${PLATYPUS_ENV:-prod}"
 TARGET="${PLATYPUS_TARGET:-home}"
 REPO_DIR="${PLATYPUS_REPO_DIR:-/opt/platypus-server}"
+GIT_REF="${PLATYPUS_REF:-}"
 PACKAGE_NAME="${PLATYPUS_PACKAGE:-platypus-server}"
 PACKAGE_SPEC="${PACKAGE_NAME}>=0.2"
 
@@ -124,8 +130,12 @@ elif [ -d "$REPO_DIR/.git" ]; then
     echo ">> Updating the existing checkout: $REPO_DIR"
     (cd "$REPO_DIR" && git pull --ff-only) || true
 else
-    echo ">> Cloning $REPO_URL..."
-    git clone --depth 1 "$REPO_URL" "$REPO_DIR"
+    echo ">> Cloning $REPO_URL${GIT_REF:+ (ref: $GIT_REF)}..."
+    if [ -n "$GIT_REF" ]; then
+        git clone --depth 1 --branch "$GIT_REF" "$REPO_URL" "$REPO_DIR"
+    else
+        git clone --depth 1 "$REPO_URL" "$REPO_DIR"
+    fi
 fi
 
 cd "$REPO_DIR"

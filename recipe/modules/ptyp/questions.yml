@@ -15,9 +15,9 @@ questions:
     validate: "1024-65535"
 
   - id: image
-    label: "PTYP Docker imajı (yerel build için ptyp:latest veya GHCR imajı)"
+    label: "PTYP Docker imajı (sabit sürüm etiketi önerilir, örn: ghcr.io/aebayav/ptyp:0.1.0)"
     type: text
-    default: ghcr.io/aebayav/ptyp:latest
+    default: ghcr.io/aebayav/ptyp:0.1.0
 
   - id: admin_user
     label: "PTYP yönetici kullanıcı adı"

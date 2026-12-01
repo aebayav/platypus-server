@@ -25,7 +25,7 @@ def test_dashboard_parse_args_hard_defaults(monkeypatch):
     monkeypatch.delenv("DASHBOARD_HOST", raising=False)
     monkeypatch.delenv("DASHBOARD_PORT", raising=False)
     ns = parse_dashboard_args([])
-    assert ns.host == "0.0.0.0"
+    assert ns.host == "127.0.0.1"
     assert ns.port == 5050
 
 

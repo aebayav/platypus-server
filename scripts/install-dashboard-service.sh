@@ -62,12 +62,24 @@ echo ">> Installing dashboard and production WSGI server (waitress)..."
 
 mkdir -p "$ENV_DIR"
 chmod 750 "$ENV_DIR"
+GENERATED_PW=""
 if [ ! -f "$ENV_FILE" ]; then
     SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    ADMIN_USER="${DASHBOARD_USER:-admin}"
+    if [ -n "${DASHBOARD_PASSWORD_HASH:-}" ]; then
+        PW_HASH="$DASHBOARD_PASSWORD_HASH"
+    elif [ -n "${DASHBOARD_PASSWORD:-}" ]; then
+        PW_HASH="$("$VENV/bin/python" -m dashboard --hash-password "$DASHBOARD_PASSWORD")"
+    else
+        GENERATED_PW="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+        PW_HASH="$("$VENV/bin/python" -m dashboard --hash-password "$GENERATED_PW")"
+    fi
     cat > "$ENV_FILE" <<ENVEOF
 DASHBOARD_HOST=$BIND_HOST
 DASHBOARD_PORT=$BIND_PORT
 DASHBOARD_SECRET_KEY=$SECRET_KEY
+DASHBOARD_USER=$ADMIN_USER
+DASHBOARD_PASSWORD_HASH=$PW_HASH
 ENVEOF
     chown root:"$SERVICE_USER" "$ENV_FILE"
     chmod 640 "$ENV_FILE"
@@ -107,3 +119,7 @@ echo ">> Done. Status:"
 systemctl status platypus-dashboard --no-pager -l || true
 echo ""
 echo "Dashboard listening on: http://$BIND_HOST:$BIND_PORT"
+if [ -n "$GENERATED_PW" ]; then
+    echo "Initial credentials -> user: ${DASHBOARD_USER:-admin}   password: $GENERATED_PW"
+    echo "(Stored hashed in $ENV_FILE — save this password now.)"
+fi

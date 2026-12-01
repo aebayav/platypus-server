@@ -4,6 +4,7 @@ import argparse
 import hmac
 import os
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -20,9 +21,11 @@ from .auth import (
     clear_login_failures,
     ensure_csrf_token,
     get_secret_key,
+    has_configured_credentials,
     is_authenticated,
     is_rate_limited,
     login_required,
+    provision_runtime_password,
     record_login_failure,
     using_default_credentials,
 )
@@ -228,8 +231,11 @@ def api_logout():
 
 @app.get("/api/auth/info")
 def api_auth_info():
-    """Public endpoint — returns whether default credentials are active."""
-    payload: dict = {"default_credentials": using_default_credentials()}
+    """Public endpoint — reports credential configuration state."""
+    payload: dict = {
+        "default_credentials": using_default_credentials(),
+        "credentials_configured": has_configured_credentials(),
+    }
     if is_authenticated():
         payload["csrf_token"] = ensure_csrf_token()
     return jsonify(payload)
@@ -467,8 +473,8 @@ def parse_dashboard_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--host",
-        default=os.environ.get("DASHBOARD_HOST", "0.0.0.0"),
-        help="bind address (default: DASHBOARD_HOST env var, else 0.0.0.0)",
+        default=os.environ.get("DASHBOARD_HOST", "127.0.0.1"),
+        help="bind address (default: DASHBOARD_HOST env var, else 127.0.0.1)",
     )
     parser.add_argument(
         "--port",
@@ -480,6 +486,11 @@ def parse_dashboard_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--hash-password",
         metavar="PASSWORD",
         help="print a DASHBOARD_PASSWORD_HASH string for PASSWORD and exit",
+    )
+    parser.add_argument(
+        "--generate-password",
+        action="store_true",
+        help="generate a random one-time password when DASHBOARD_PASSWORD(_HASH) is unset",
     )
     parser.add_argument(
         "--dev",
@@ -496,6 +507,23 @@ def main(argv: list[str] | None = None) -> None:
 
         print(generate_password_hash(args.hash_password))
         return
+
+    if not has_configured_credentials():
+        if args.generate_password:
+            generated = provision_runtime_password()
+            user = os.environ.get("DASHBOARD_USER", "admin")
+            print(
+                f"Generated one-time dashboard password for {user!r}: {generated}",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "Error: Refusing to start dashboard without credentials. "
+                "Set DASHBOARD_PASSWORD_HASH (or DASHBOARD_PASSWORD), "
+                "or pass --generate-password.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
 
     if not args.dev:
         try:
