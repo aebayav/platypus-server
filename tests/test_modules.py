@@ -10,6 +10,7 @@ EXPECTED_ROLES = [
     "minecraft-server",
     "monitoring",
     "pihole",
+    "ptyp",
     "storage-nextcloud",
     "storage-samba",
     "syncthing",
@@ -53,3 +54,47 @@ def test_role_dir_unknown_role_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(model, "REPO_ROLES_DIR", tmp_path / "b")
     with pytest.raises(FileNotFoundError):
         model.role_dir("nope")
+
+
+def test_multi_instance_ref_and_ptyp_compose_isolation():
+    from recipe.renderer import render_compose
+
+    assert model.parse_instance_ref("ptyp") == ("ptyp", None)
+    assert model.parse_instance_ref("ptyp@enh") == ("ptyp", "enh")
+    assert model.instance_slug("ptyp") == "ptyp"
+    assert model.instance_slug("ptyp@gesres") == "ptyp-gesres"
+
+    with pytest.raises(ValueError):
+        model.parse_instance_ref("ptyp@BAD_NAME!")
+
+    assert model.role_dir("ptyp@enh") == model.role_dir("ptyp")
+
+    base_answers = {
+        "domain": "enh.example.com",
+        "http_port": 3000,
+        "image": "ptyp:latest",
+        "admin_user": "admin",
+        "admin_password": "secret",
+        "db_name": "ptyp_enh",
+        "db_user": "ptyp_app",
+        "db_password": "dbpass",
+        "jwt_secret": "x" * 32,
+        "ocr_url": "",
+        "ocr_api_token": "",
+        "enabled_sectors": "enh,edas,tm",
+        "demo_mode": "false",
+    }
+    enh_yml = render_compose("ptyp@enh", base_answers)
+    ges_yml = render_compose("ptyp@gesres", {
+        **base_answers,
+        "domain": "gesres.example.com",
+        "http_port": 3002,
+        "db_name": "ptyp_gesres",
+        "enabled_sectors": "ges,res",
+    })
+    assert "container_name: platypus-ptyp-enh" in enh_yml
+    assert "container_name: platypus-ptyp-enh-db" in enh_yml
+    assert 'ENABLED_SECTORS: "enh,edas,tm"' in enh_yml
+    assert "container_name: platypus-ptyp-gesres" in ges_yml
+    assert "container_name: platypus-ptyp-gesres-db" in ges_yml
+    assert 'ENABLED_SECTORS: "ges,res"' in ges_yml

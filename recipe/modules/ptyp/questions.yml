@@ -1,0 +1,73 @@
+role: ptyp
+title: "PTYP — Proje & Hakediş Takip Platformu"
+description: "TEİAŞ ENH, EDAŞ/TEDAŞ, GES, RES ve TM projeleri için çoklu sektör saha ve hakediş yönetimi (Node + PostgreSQL 16)"
+
+questions:
+  - id: domain
+    label: "Alan adı (örn: ptyp.firma.com)"
+    type: text
+    default: ptyp.example.com
+
+  - id: http_port
+    label: "Yerel HTTP portu (Caddy reverse proxy arkasında)"
+    type: integer
+    default: 3000
+    validate: "1024-65535"
+
+  - id: image
+    label: "PTYP Docker imajı (yerel build için ptyp:latest veya GHCR imajı)"
+    type: text
+    default: ghcr.io/aebayav/ptyp:latest
+
+  - id: admin_user
+    label: "PTYP yönetici kullanıcı adı"
+    type: text
+    default: admin
+
+  - id: admin_password
+    label: "PTYP yönetici şifresi (güçlü bir şifre girin)"
+    type: text
+    default: changeme-ptyp-admin
+
+  - id: db_name
+    label: "PostgreSQL veritabanı adı"
+    type: text
+    default: ptyp
+
+  - id: db_user
+    label: "PostgreSQL kullanıcı adı"
+    type: text
+    default: ptyp_app
+
+  - id: db_password
+    label: "PostgreSQL şifresi"
+    type: text
+    default: changeme-ptyp-db
+
+  - id: jwt_secret
+    label: "JWT gizli anahtarı (en az 32 karakter)"
+    type: text
+    default: change-this-to-a-random-32-char-secret-key
+
+  - id: ocr_url
+    label: "OCR servis URL'si (opsiyonel, boş bırakılabilir)"
+    type: text
+    default: ""
+
+  - id: ocr_api_token
+    label: "OCR API token'ı (opsiyonel)"
+    type: text
+    default: ""
+
+  - id: enabled_sectors
+    label: "Etkin sektör şablonları (örn: enh,edas,tm veya ges,res — boş = tümü)"
+    type: text
+    default: "enh,edas,ges,res,tm"
+
+  - id: demo_mode
+    label: "Demo modu (tek tık 3 rol girişi + örnek veri)"
+    type: select
+    default: "false"
+    choices:
+      - "false"
+      - "true"

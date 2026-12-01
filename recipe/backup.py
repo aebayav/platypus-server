@@ -18,7 +18,7 @@ from typing import Any, Callable
 import yaml
 
 from . import lock as lock_mod
-from .model import PLATYPUS_DIR as _DEFAULT_PLATYPUS_DIR, role_dir
+from .model import PLATYPUS_DIR as _DEFAULT_PLATYPUS_DIR, instance_slug, role_dir
 
 PLATYPUS_DIR: Path = _DEFAULT_PLATYPUS_DIR
 DEFAULT_BACKUP_DEST: Path = Path("/var/backups/platypus")
@@ -76,11 +76,12 @@ def _run_hook_list(
     cwd: Path | None = None,
 ) -> None:
     run_cwd = str(cwd) if cwd is not None and cwd.is_dir() else None
+    inst = instance_slug(cwd.name) if cwd is not None else ""
     for cmd in commands:
         rendered = cmd
-        if answers:
+        if answers or inst:
             try:
-                rendered = cmd.format_map({"answers": answers})
+                rendered = cmd.format_map({"answers": answers or {}, "instance": inst})
             except (KeyError, ValueError):
                 pass
         log(f"  $ {rendered}")

@@ -46,6 +46,7 @@ from .model import (
     PLATYPUS_ROLES_DIR,
     HistoryEntry,
     State,
+    instance_slug,
     role_dir,
 )
 from .renderer import load_answers, save_answers, write_compose
@@ -110,12 +111,13 @@ def _run_hooks(
     log: Log,
     answers: dict[str, Any] | None = None,
 ) -> None:
-    """Run each hook command, optionally substituting {answers[key]} placeholders."""
+    """Run each hook command, optionally substituting {answers[key]} and {instance}."""
     run_cwd = str(_ACTIVE_HOOK_CWD) if _ACTIVE_HOOK_CWD is not None else None
+    inst = instance_slug(_ACTIVE_HOOK_CWD.name) if _ACTIVE_HOOK_CWD is not None else ""
     for cmd in commands:
-        if answers:
+        if answers is not None or inst:
             try:
-                cmd = cmd.format_map({"answers": answers})
+                cmd = cmd.format_map({"answers": answers or {}, "instance": inst})
             except (KeyError, ValueError):
                 pass  # Leave command as-is if substitution fails
         log(f"  $ {cmd}")
@@ -148,8 +150,12 @@ def _compose_down(module_name: str, log: Log, strict: bool = False) -> None:
         log(f"  No compose file found for {module_name!r} — skipping down.")
         return
     log(f"  docker compose down  ({compose_file})")
+    cmd = ["docker", "compose"]
+    if "@" in module_name:
+        cmd += ["-p", instance_slug(module_name)]
+    cmd += ["-f", str(compose_file), "down"]
     result = subprocess.run(
-        ["docker", "compose", "-f", str(compose_file), "down"],
+        cmd,
         capture_output=True,
         text=True,
     )
@@ -171,8 +177,12 @@ def _compose_up(module_name: str, log: Log) -> None:
             f"docker-compose.yml not found for {module_name!r}: {compose_file}"
         )
     log(f"  docker compose up -d  ({compose_file})")
+    cmd = ["docker", "compose"]
+    if "@" in module_name:
+        cmd += ["-p", instance_slug(module_name)]
+    cmd += ["-f", str(compose_file), "up", "-d"]
     result = subprocess.run(
-        ["docker", "compose", "-f", str(compose_file), "up", "-d"],
+        cmd,
         capture_output=True,
         text=True,
     )

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
+import re
 from typing import Any
 
 
@@ -102,13 +103,48 @@ PACKAGED_MODULES_DIR: Path = Path(__file__).parent / "modules"
 REPO_ROLES_DIR: Path = Path(__file__).parent.parent / "roles"
 
 
+_INSTANCE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def parse_instance_ref(ref: str) -> tuple[str, str | None]:
+    """Split a module reference into ``(base_role, instance_name)``.
+
+    Examples::
+        "ptyp"        -> ("ptyp", None)
+        "ptyp@enh"    -> ("ptyp", "enh")
+        "ptyp@gesres" -> ("ptyp", "gesres")
+    """
+    if "@" not in ref:
+        return ref, None
+    parts = ref.split("@")
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        raise ValueError(
+            f"invalid module instance reference {ref!r} (expected '<module>@<instance>')"
+        )
+    base_role, inst = parts[0].strip(), parts[1].strip()
+    if not _INSTANCE_NAME_RE.match(inst):
+        raise ValueError(
+            f"invalid instance name {inst!r} in {ref!r}: use lowercase letters, digits, and hyphens"
+        )
+    return base_role, inst
+
+
+def instance_slug(ref: str) -> str:
+    """Return a Docker-safe slug for *ref* (e.g. ``'ptyp@enh'`` -> ``'ptyp-enh'``)."""
+    base_role, inst = parse_instance_ref(ref)
+    return f"{base_role}-{inst}" if inst else base_role
+
+
 def role_dir(role_name: str) -> Path:
     """Return the directory defining *role_name*'s template.yml.
 
-    The packaged directory wins; the repo-root fallback is checked second.
+    Supports multi-instance refs like ``ptyp@enh`` by resolving the base module
+    directory (``ptyp``). The packaged directory wins; the repo-root fallback
+    is checked second.
     """
+    base_role, _ = parse_instance_ref(role_name)
     for base in (PACKAGED_MODULES_DIR, REPO_ROLES_DIR):
-        candidate = base / role_name
+        candidate = base / base_role
         if (candidate / "template.yml").is_file():
             return candidate
     raise FileNotFoundError(f"no template.yml found for role {role_name!r}")

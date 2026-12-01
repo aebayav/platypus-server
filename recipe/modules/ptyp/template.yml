@@ -1,0 +1,91 @@
+# PTYP — Enerji Altyapı Proje & Hakediş Takip Platformu
+# Desteklenen sektörler: TEİAŞ ENH, EDAŞ/TEDAŞ Dağıtım, GES EPC, RES EPC, Trafo Merkezi
+# İmaj: {answers[image]} + postgres:16-alpine
+# Veri: ./data/pgdata  → PostgreSQL 16 veritabanı
+#       ./data/uploads → Saha fotoğrafları, DTL/KMZ/Excel belgeleri
+#       ./data/db-backup.sql → Yedekleme öncesi tutarlı SQL dump
+# Caddy: Otomatik HTTPS ve TRUST_PROXY başlıkları ile yayınlar.
+
+role: ptyp
+weight: main
+ports:
+  - "{answers[http_port]}/tcp"
+version: "1.0"
+description: "PTYP — Enerji Altyapı (ENH · EDAŞ · GES · RES · TM) Proje & Hakediş Platformu"
+
+hooks:
+  pre_backup:
+    - "docker exec platypus-{instance}-db pg_dump -U {answers[db_user]} {answers[db_name]} > ./data/db-backup.sql || true"
+  post_backup: []
+  pre_remove:
+    - "docker exec platypus-{instance}-db pg_dump -U {answers[db_user]} {answers[db_name]} > ./data/db-backup.sql || true"
+  post_remove: []
+  rollback: []
+  pre_apply: []
+  post_apply:
+    - "echo 'PTYP ({instance}) başlatılıyor (PostgreSQL migration ve başlangıç ~15 saniye sürebilir).'"
+    - "echo 'Adres: https://{answers[domain]}'"
+
+caddy:
+  enabled: true
+  route: |
+    {answers[domain]} {{
+        reverse_proxy localhost:{answers[http_port]} {{
+            header_up Host {{host}}
+            header_up X-Real-IP {{remote_host}}
+            header_up X-Forwarded-For {{remote_host}}
+            header_up X-Forwarded-Proto {{scheme}}
+        }}
+    }}
+
+compose_template: |
+  services:
+    db:
+      image: postgres:16-alpine
+      container_name: platypus-{instance}-db
+      restart: unless-stopped
+      environment:
+        POSTGRES_DB: "{answers[db_name]}"
+        POSTGRES_USER: "{answers[db_user]}"
+        POSTGRES_PASSWORD: "{answers[db_password]}"
+      volumes:
+        - ./data/pgdata:/var/lib/postgresql/data
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U {answers[db_user]} -d {answers[db_name]}"]
+        interval: 10s
+        timeout: 5s
+        retries: 5
+
+    ptyp:
+      image: "{answers[image]}"
+      container_name: platypus-{instance}
+      restart: unless-stopped
+      security_opt:
+        - no-new-privileges:true
+      cap_drop:
+        - ALL
+      depends_on:
+        db:
+          condition: service_healthy
+      ports:
+        - "{answers[http_port]}:3000"
+      environment:
+        NODE_ENV: production
+        PORT: "3000"
+        PGHOST: db
+        PGPORT: "5432"
+        PGDATABASE: "{answers[db_name]}"
+        PGUSER: "{answers[db_user]}"
+        PGPASSWORD: "{answers[db_password]}"
+        JWT_SECRET: "{answers[jwt_secret]}"
+        JWT_EXPIRES: "12h"
+        PTYP_ADMIN_USERNAME: "{answers[admin_user]}"
+        PTYP_ADMIN_PASSWORD: "{answers[admin_password]}"
+        TRUST_PROXY: "1"
+        PUBLIC_BASE_URL: "https://{answers[domain]}"
+        OCR_URL: "{answers[ocr_url]}"
+        OCR_API_TOKEN: "{answers[ocr_api_token]}"
+        ENABLED_SECTORS: "{answers[enabled_sectors]}"
+        DEMO_MODE: "{answers[demo_mode]}"
+      volumes:
+        - ./data/uploads:/app/server/uploads

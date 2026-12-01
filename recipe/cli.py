@@ -17,7 +17,7 @@ import yaml
 
 from . import state as state_mod
 from . import lock as lock_mod
-from .model import PLATYPUS_ROLES_DIR, role_dir
+from .model import PLATYPUS_ROLES_DIR, parse_instance_ref, role_dir
 from .renderer import load_answers, save_answers
 from .transition import (
     TransitionError,
@@ -140,8 +140,24 @@ def _collect_with_form(role: str, defaults: dict | None = None) -> dict | int:
         return 1
 
 
+def _resolve_module_ref(module: str, as_instance: str | None = None) -> str:
+    if as_instance:
+        if "@" in module:
+            raise SystemExit(
+                f"Error: cannot combine '@instance' in {module!r} with --as {as_instance!r}"
+            )
+        ref = f"{module}@{as_instance.strip()}"
+    else:
+        ref = module
+    try:
+        parse_instance_ref(ref)
+    except ValueError as exc:
+        raise SystemExit(f"Error: {exc}") from None
+    return ref
+
+
 def _cmd_mount(args: argparse.Namespace) -> int:
-    module = args.module
+    module = _resolve_module_ref(args.module, getattr(args, "as_instance", None))
 
     existing = load_answers(module)
     if existing is not None:
@@ -298,7 +314,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mount = _add_common(
         sub.add_parser("mount", help="Mount a module (additive; others keep running)")
     )
-    p_mount.add_argument("module", help="Target module, e.g. minecraft-server")
+    p_mount.add_argument("module", help="Target module or <module>@<instance>, e.g. ptyp or ptyp@enh")
+    p_mount.add_argument(
+        "--as",
+        dest="as_instance",
+        default=None,
+        help="Mount as a named isolated instance (e.g. --as enh -> ptyp@enh)",
+    )
     p_mount.set_defaults(func=_cmd_mount)
 
     p_dismount = _add_common(

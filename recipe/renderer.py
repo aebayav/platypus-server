@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from .model import PLATYPUS_ROLES_DIR, role_dir
+from .model import PLATYPUS_ROLES_DIR, instance_slug, role_dir
 
 
 # ---------------------------------------------------------------------------
@@ -33,8 +33,11 @@ def render_compose(role_name: str, answers: dict[str, Any]) -> str:
         raise ValueError(
             f"Role {role_name!r} has no compose_template in template.yml"
         )
-    # {answers[key]} substitution — only answers dict is exposed (safe)
-    return compose_template.format_map({"answers": answers})
+    # {answers[key]} and {instance} substitution — safe restricted namespace
+    return compose_template.format_map({
+        "answers": answers,
+        "instance": instance_slug(role_name),
+    })
 
 
 def write_compose(role_name: str, answers: dict[str, Any]) -> Path:

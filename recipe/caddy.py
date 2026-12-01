@@ -38,7 +38,7 @@ from typing import Any
 
 import yaml
 
-from .model import role_dir
+from .model import instance_slug, role_dir
 
 CADDYFILE_PATH = Path(
     os.environ.get(
@@ -72,8 +72,8 @@ def _caddy_section(role_name: str) -> dict | None:
     return tmpl.get("caddy") or None
 
 
-def _render_route(route_template: str, answers: dict[str, Any]) -> str:
-    return route_template.format_map({"answers": answers})
+def _render_route(route_template: str, answers: dict[str, Any], instance: str = "") -> str:
+    return route_template.format_map({"answers": answers, "instance": instance})
 
 
 def _section_re(module: str) -> re.Pattern:
@@ -142,7 +142,7 @@ def upsert_route(module: str, answers: dict[str, Any], log: Log) -> None:
     if section and section.get("enabled", False):
         route_tmpl: str = section.get("route", "")
         if route_tmpl.strip():
-            rendered = _render_route(route_tmpl, answers)
+            rendered = _render_route(route_tmpl, answers, instance=instance_slug(module))
             log(f"  Writing Caddy route for {module!r}…")
             block = (
                 f"# begin module: {module}\n{rendered}\n"
