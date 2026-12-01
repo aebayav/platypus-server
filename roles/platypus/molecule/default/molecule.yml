@@ -21,11 +21,11 @@ provisioner:
     defaults:
       # Molecule writes its generated ansible.cfg into an ephemeral
       # directory, so plain relative paths resolve from there and never
-      # reach the repository's roles/collections. Use the absolute path
-      # molecule exposes via MOLECULE_PROJECT_DIRECTORY (the directory
-      # containing this molecule/ folder).
-      roles_path: ${MOLECULE_PROJECT_DIRECTORY}/../roles
-      collections_path: ${MOLECULE_PROJECT_DIRECTORY}/../collections
+      # reach the repository's roles/collections. MOLECULE_PROJECT_DIRECTORY
+      # points at THIS role's directory (<repo>/roles/<name>), so two levels
+      # up land on the repository root.
+      roles_path: ${MOLECULE_PROJECT_DIRECTORY}/../../roles
+      collections_path: ${MOLECULE_PROJECT_DIRECTORY}/../../collections
       interpreter_python: auto_silent
 verifier:
   name: ansible
