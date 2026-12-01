@@ -616,14 +616,8 @@ MOLECULE_DISTRO_IMAGE=geerlingguy/docker-fedora40-ansible:latest molecule test
 Pushing a tag (`v*`) triggers `.github/workflows/release.yml`: it builds the
 sdist and wheel, generates `SHA256SUMS` covering `bootstrap.sh`, `doctor.py`,
 and `dist/*`, attaches them to the GitHub Release, and publishes the package to
-PyPI via [trusted publishing](https://docs.pypi.org/trusted-publishers/). Until
-the trusted publisher is configured for this repository, build and upload
-manually:
-
-```bash
-python -m build
-twine upload dist/*
-```
+PyPI via [trusted publishing](https://docs.pypi.org/trusted-publishers/) —
+no API token or manual upload step required.
 
 ## Notes
 
