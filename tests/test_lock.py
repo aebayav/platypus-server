@@ -149,6 +149,14 @@ def test_pid_alive_rejects_nonpositive_and_avoids_win32_os_kill(monkeypatch):
     assert lock._pid_alive(0) is False
     assert lock._pid_alive(-1) is False
 
+    # psutil's POSIX pid_exists itself calls os.kill(pid, 0). Faking only
+    # sys.platform on a Linux host still routes the win32 branch into the
+    # host's Linux psutil backend, which records os.kill calls through the
+    # stub below and breaks the "win32 never touches os.kill" contract.
+    # Pin the psutil surface too so the branch is hermetic on every host.
+    import psutil
+
+    monkeypatch.setattr(psutil, "pid_exists", lambda pid: pid == os.getpid())
     monkeypatch.setattr(lock, "sys", type("S", (), {"platform": "win32"})(), raising=False)
     assert lock._pid_alive(os.getpid()) is True
     assert lock._pid_alive(999999999) is False

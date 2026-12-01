@@ -6,10 +6,10 @@
     - name: Stat runtime application directory
       ansible.builtin.stat:
         path: /opt/platypus/platypus-server
-      register: app_dir
+      register: platypus_app_dir
 
     - name: Assert application directory exists
       ansible.builtin.assert:
         that:
-          - app_dir.stat.exists
-          - app_dir.stat.isdir
+          - platypus_app_dir.stat.exists
+          - platypus_app_dir.stat.isdir
